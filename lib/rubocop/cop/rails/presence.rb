@@ -5,6 +5,15 @@ module RuboCop
     module Rails
       # Checks code that can be written more easily using
       # `Object#presence` defined by Active Support.
+      #  You can configure the suggestion and autocorrection behavior
+      #  for chained method calls on the receiver with `ChainMethodReceiverWithPresence`
+      #  It is true by default.
+      #  If ChainMethodReceiverWithPresence == true -> offense highlighted and corrected
+      #  If ChainMethodReceiverWithPresence == false -> not a suggested solution
+      #  a.presence&.foo
+      #  If ChainMethodReceiverWithPresence == true -> not a suggested solution
+      #  If ChainMethodReceiverWithPresence == false -> offense only highlighted
+      #  a.presence&.foo or a&.foo
       #
       # @example
       #   # bad
@@ -51,8 +60,11 @@ module RuboCop
       #   # bad
       #   !a.blank? ? a.foo : nil
       #
-      #   # good
+      #   # good - if it can return only nil value
       #   a.presence&.foo
+      #
+      #   # good - a can return non-nil value that returns true for `blank?` like `false` or `0` or `[]`
+      #   a&.foo
       #
       #   # good
       #   a.present? ? a[1] : nil
@@ -68,6 +80,10 @@ module RuboCop
         extend AutoCorrector
 
         MSG = 'Use `%<prefer>s` instead of `%<current>s`.'
+        DONT_ALWAYS_CHAIN_METHOD_RECEIVER_WITH_PRESENCE_MSG = <<~STRING
+          Use `%<prefer1>s`(%<prefer1_reason>s) or `%<prefer2>s`(%<prefer2_reason>s) instead of `%<current>s`.
+        STRING
+        CODE_FORMATTER = /^\s*|\n/.freeze
         INDEX_ACCESS_METHODS = %i[[] []=].freeze
 
         def_node_matcher :redundant_receiver_and_other, <<~PATTERN
@@ -127,8 +143,15 @@ module RuboCop
 
         def register_chain_offense(node, receiver, chain)
           replacement = chain_replacement(receiver, chain, node.left_sibling)
-          add_offense(node, message: message(node, replacement)) do |corrector|
-            corrector.replace(node, replacement)
+
+          if always_chain_method_receiver_with_presence?
+            add_offense(node, message: message(node, replacement)) do |corrector|
+              corrector.replace(node, replacement)
+            end
+          else
+            replacement2 = chain_replacement(receiver, chain, node.left_sibling, with_presence: false)
+            alternate_message = alternate_message(node, receiver.source, replacement, replacement2)
+            add_offense(node, message: alternate_message)
           end
         end
 
@@ -144,9 +167,24 @@ module RuboCop
           index_access_method?(node) || node.assignment? || node.arithmetic_operation? || node.comparison_method?
         end
 
+        def alternate_message(node, receiver_source, replacement, replacement2)
+          prefer1 = replacement.gsub(CODE_FORMATTER, '')
+          prefer2 = replacement2.gsub(CODE_FORMATTER, '')
+          current = current(node).gsub(CODE_FORMATTER, '')
+
+          format(
+            DONT_ALWAYS_CHAIN_METHOD_RECEIVER_WITH_PRESENCE_MSG.rstrip,
+            prefer1: prefer1,
+            prefer1_reason: "#{receiver_source}.blank? && #{receiver_source} != nil",
+            prefer2: prefer2,
+            prefer2_reason: "#{receiver_source} == nil",
+            current: current
+          )
+        end
+
         def message(node, replacement)
-          prefer  = replacement.gsub(/^\s*|\n/, '')
-          current = current(node).gsub(/^\s*|\n/, '')
+          prefer  = replacement.gsub(CODE_FORMATTER, '')
+          current = current(node).gsub(CODE_FORMATTER, '')
           format(MSG, prefer: prefer, current: current)
         end
 
@@ -186,14 +224,21 @@ module RuboCop
           range_between(node.source_range.begin_pos, node.first_argument.source_range.begin_pos - 1)
         end
 
-        def chain_replacement(receiver, chain, left_sibling)
-          replaced = "#{receiver.source}.presence&.#{chain.method_name}"
+        def chain_replacement(receiver, chain, left_sibling, with_presence: true)
+          replacement = with_presence ? '.presence&' : '&'
+
+          replaced = "#{receiver.source}#{replacement}.#{chain.method_name}"
           replaced += "(#{chain.arguments.map(&:source).join(', ')})" if chain.arguments?
+
           left_sibling ? "(#{replaced})" : replaced
         end
 
         def index_access_method?(node)
           INDEX_ACCESS_METHODS.include?(node.method_name)
+        end
+
+        def always_chain_method_receiver_with_presence?
+          cop_config.fetch('AlwaysChainMethodReceiverWithPresence', true)
         end
       end
     end

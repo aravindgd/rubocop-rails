@@ -843,6 +843,7 @@ Rails/PluralizationGrammar:
 Rails/Presence:
   Description: 'Checks code that can be written more easily using `Object#presence` defined by Active Support.'
   Enabled: true
+  AlwaysChainMethodReceiverWithPresence: true
   VersionAdded: '0.52'
   VersionChanged: '2.34'
 

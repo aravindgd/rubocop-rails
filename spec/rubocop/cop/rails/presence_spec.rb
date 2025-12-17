@@ -234,59 +234,51 @@ RSpec.describe RuboCop::Cop::Rails::Presence, :config do
   end
 
   context 'when a method is called on the receiver' do
-    it 'registers an offense and corrects when `a.present? ? a.foo : nil' do
+    let(:cop_config) { { 'AlwaysChainMethodReceiverWithPresence' => true } }
+
+    it 'registers an offense but does not correct when `a.present? ? a.foo : nil' do
       expect_offense(<<~RUBY)
         a.present? ? a.foo : nil
-        ^^^^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo` instead of `a.present? ? a.foo : nil`.
+        ^^^^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo`(a.blank? && a != nil) or `a&.foo`(a == nil) instead of `a.present? ? a.foo : nil`.
       RUBY
 
-      expect_correction(<<~RUBY)
-        a.presence&.foo
-      RUBY
+      expect_no_corrections
     end
 
-    it 'registers an offense and corrects when `a.blank? ? nil : a.foo' do
+    it 'registers an offense but does not correct when `a.blank? ? nil : a.foo' do
       expect_offense(<<~RUBY)
         a.blank? ? nil : a.foo
-        ^^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo` instead of `a.blank? ? nil : a.foo`.
+        ^^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo`(a.blank? && a != nil) or `a&.foo`(a == nil) instead of `a.blank? ? nil : a.foo`.
       RUBY
 
-      expect_correction(<<~RUBY)
-        a.presence&.foo
-      RUBY
+      expect_no_corrections
     end
 
-    it 'registers an offense and corrects when `a.foo if a.present?`' do
+    it 'registers an offense but does not correct when `a.foo if a.present?`' do
       expect_offense(<<~RUBY)
         a.foo if a.present?
-        ^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo` instead of `a.foo if a.present?`.
+        ^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo`(a.blank? && a != nil) or `a&.foo`(a == nil) instead of `a.foo if a.present?`.
       RUBY
 
-      expect_correction(<<~RUBY)
-        a.presence&.foo
-      RUBY
+      expect_no_corrections
     end
 
-    it 'registers an offense and corrects when `a.foo unless a.blank?`' do
+    it 'registers an offense but does not correct when `a.foo unless a.blank?`' do
       expect_offense(<<~RUBY)
         a.foo unless a.blank?
-        ^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo` instead of `a.foo unless a.blank?`.
+        ^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo`(a.blank? && a != nil) or `a&.foo`(a == nil) instead of `a.foo unless a.blank?`.
       RUBY
 
-      expect_correction(<<~RUBY)
-        a.presence&.foo
-      RUBY
+      expect_no_corrections
     end
 
-    it 'registers an offense and corrects when chained method takes parameters' do
+    it 'registers an offense but does not correct when chained method takes parameters' do
       expect_offense(<<~RUBY)
         a.present? ? a.foo(42, key: :value) : nil
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo(42, key: :value)` instead of `a.present? ? a.foo(42, key: :value) : nil`.
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use `a.presence&.foo(42, key: :value)`(a.blank? && a != nil) or `a&.foo(42, key: :value)`(a == nil) instead of `a.present? ? a.foo(42, key: :value) : nil`.
       RUBY
 
-      expect_correction(<<~RUBY)
-        a.presence&.foo(42, key: :value)
-      RUBY
+      expect_no_corrections
     end
 
     it 'does not register an offense when chained method is `[]`' do
